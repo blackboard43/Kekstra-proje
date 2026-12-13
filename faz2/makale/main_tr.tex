@@ -1,0 +1,357 @@
+\documentclass[preprint,5p]{elsarticle}
+
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{mathptmx}
+\else
+  \usepackage{fontspec}
+  \setmainfont{Liberation Serif}
+\fi
+\usepackage[turkish,shorthands=:!]{babel}
+\usepackage{microtype}
+\usepackage{icomma}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\usepackage{placeins}
+\usepackage{flushend}
+\emergencystretch=1.5em
+
+% Teslimden once doldurulacak yerler kirmizi gorunur; bos kalmamali.
+\newcommand{\TODO}[1]{\textcolor{red}{[#1]}}
+
+\journal{Görüntü İşleme (BİL-028) -- Dönem Projesi}
+
+\begin{document}
+\abstracttitle{Özet}
+\keywordtitle{Anahtar kelimeler}
+\makeatletter\def\@elsarticlehighlightstitle{Öne çıkanlar}\makeatother
+
+\begin{frontmatter}
+
+\title{Az örnekli trafik tabelası tespitinde donuk DINOv2 doğrulayıcısıyla eğitimsiz skor füzyonu: FUSED-Net'in yeniden üretilmesi ve Türk tabelalarına genişletilmesi}
+
+\author[sau]{Malik \.{I}leri}
+\author[sau]{Hatice Kübra Taplamacı}
+\author[sau]{Sevginur Ankay}
+\author[sau]{Enes Talha Şuekinci}
+\affiliation[sau]{organization={Bilgisayar Mühendisliği Bölümü, Sakarya Uygulamalı Bilimler Üniversitesi},
+            city={Sakarya},
+            country={Türkiye}}
+
+\begin{abstract}
+Trafik tabelalarının tasarımı ülkeden ülkeye değişmekte ve nadir tabelalar az sayıda etiketli örnekle temsil edilmektedir; bu nedenle tam denetimli dedektörleri yeni bir ülkeye uyarlamak pahalıdır. Bu çalışmada önce yakın tarihli az örnekli tabela dedektörü FUSED-Net, yazarların kodu ve her senaryo için üç destek örneklemiyle Bangladeş BDTSD veri setinde yeniden üretilmiştir; elde edilen AP@[.5:.95] değerleri (1, 3, 5 ve 10 örnek için 27,3, 43,5, 48,1 ve 54,7) makalede bildirilen değerlerle en fazla 2,2 puan farklıdır. Ardından eğitim gerektirmeyen ikinci bir aşama önerilmiştir: her tespit kırpılarak donuk bir DINOv2 kodlayıcısı ve aynı $k$ destek kırpıntısı üzerinde kurulan lojistik regresyon ile doğrulanmakta, dedektör skoru doğrulayıcının tespit edilen sınıfa verdiği olasılıkla birleştirilmektedir. Dedektörün sınıfını DINOv2'nin sınıfıyla değiştirmek başarımı düşürmüş; sınıfı koruyup yalnızca sıralamayı değiştirmek ise iki veri setindeki 24 eşleştirilmiş koşunun tamamında AP50'yi artırmıştır: BDTSD'de 2,8--3,9 puan, yakın kopyaları dikkate alan bölmeyle hazırlanmış 13 sınıflı bir Türk tabela setinde ise 48,2/60,0/61,5/70,0'dan 51,7/65,9/67,9/78,0'a (Wilcoxon $p<0,001$). En büyük kazanç \textit{sola dönülmez} ve \textit{sağa dönülmez} gibi ayna sınıflarında görülmüştür. 3.342 Türk tabela kırpıntısı üzerinde, çoğaltılmış resmî tabela şablonları tek örnekte top-1 doğruluğa 28 puan eklemiş ve hiç gerçek örnek olmadan \%70 doğruluk sağlamıştır. Doğrulayıcı kırpıntı başına 2,5--15\,ms ek süre getirmekte, açık erişimli Gradio prototipi bir görüntüyü dizüstü RTX~4050'de 194\,ms'de işlemektedir. Kodlar ve veri bölümleri açık erişimlidir.
+\end{abstract}
+
+\begin{highlights}
+\item FUSED-Net, BDTSD'de her senaryo için üç örneklemle bağımsız olarak yeniden üretildi.
+\item Donuk bir DINOv2 doğrulayıcısı, dedektörü yeniden eğitmeden tespitleri yeniden sıralıyor.
+\item 24 eşleştirilmiş koşunun tamamında kazanç; en büyüğü Türk ayna sınıflarında.
+\item Çoğaltılmış resmî şablonlar Türk tabelalarında sıfır atışlı tanımayı mümkün kılıyor.
+\item Açık kod, yakın kopyaları dikkate alan Türk bölmeleri ve çalışan bir Gradio prototipi.
+\end{highlights}
+
+\begin{keyword}
+az örnekli nesne tespiti \sep trafik tabelası tanıma \sep DINOv2 \sep skor füzyonu \sep şablon çoğaltma \sep yeniden üretilebilirlik
+\end{keyword}
+
+\end{frontmatter}
+
+
+%% =====================================================================
+\section{Giriş}
+\label{sec:intro}
+
+\subsection{Problem ve motivasyon}
+Trafik tabelalarının otomatik tanınması, sürücü destek sistemlerinin ve otonom araçların temel algı bileşenlerinden biridir \cite{wang2026robust,zhao2026tsr}. Tabela tasarımları bir ülke içinde standarttır, ancak ülkeler arasında piktogram, renk ve yazı tipi bakımından farklılık gösterir; ayrıca birçok tabela türü gerçek sürüş görüntülerinde nadiren yer alır. Bu nedenle bir ülkenin tabelalarıyla eğitilmiş bir dedektör doğrudan başka bir ülkeye aktarılamaz ve her ülkenin her tabela türü için binlerce etiketli görüntü toplamak pahalıdır. Az örnekli nesne tespiti (FSOD), dedektörü sınıf başına birden ona kadar etiketli örnekle yeni sınıflara uyarlayarak bu soruna yanıt verir \cite{qiao2021defrcn,su2026hmnet}.
+
+Türk trafik tabelaları bu sorunun somut bir örneğidir. Mevcut Türk veri setleri tam denetimli YOLO türü dedektörlere yöneliktir \cite{gezgin2024mms,koylu2026turkish} ve bildiğimiz kadarıyla Türk tabelalarının az örnekli ya da şablon tabanlı tanınması henüz incelenmemiştir. Öte yandan her Türk tabelasının resmî çizimi yayımlanmış olup vektör olarak serbestçe erişilebilir durumdadır; bu şablonlar standart FSOD yöntemlerinin kullanmadığı ucuz bir denetim kaynağıdır \cite{kim2019vpe}.
+
+\subsection{İlgili çalışmalar}
+\textit{Az örnekli nesne tespiti.} Faster R-CNN'in \cite{ren2017faster} bileşenlerini ayrıştıran DeFRCN \cite{qiao2021defrcn} gibi ince ayar temelli yöntemler uzun süre güçlü taban çizgileri olmuştur. Kaynak ve hedef alanın farklı olduğu durumlar için alanlar arası FSOD kıyaslaması tanımlanmış \cite{xiong2023cdfsod}, CD-ViTO açık küme dedektörünü bu duruma uyarlamış \cite{fu2024cdvito}, yakın tarihli bir çalışma ise bölge öneri ağı olmadan da alanlar arası az örnekli tespit yapılabileceğini göstermiştir \cite{chen2026norpn}. Büyük ölçekli ön-eğitilmiş modeller alanı yeniden şekillendirmektedir: donuk temel model öznitelikleri güçlü az örnekli dedektörler sağlamış \cite{han2024fm}, görsel-dil modelleri de FSOD kıyaslamalarında değerlendirilmiştir \cite{madan2023revisiting}. Grounding DINO \cite{liu2023gdino} ve YOLO-World \cite{cheng2024yoloworld} gibi açık sözlü dedektörler metinle tanımlanan nesneleri ek eğitim olmadan bulabilmektedir.
+
+\textit{Az örnekli ve sıfır atışlı trafik tabelaları.} FUSED-Net \cite{rahman2024fusednet}, Alman, Amerikan ve Sloven tabelalarıyla ön-eğitilmiş bir Faster R-CNN'i Bangladeş BDTSD veri setinde \cite{ashik2022bdtsd} ince ayarlamakta ve az örnekli senaryolarda önceki yöntemlerden yüksek sonuçlar bildirmektedir; bu çalışmanın temel makalesidir. HM-Net tabela tespiti için az örnekli öğrenme modelini geliştirmiştir \cite{su2026hmnet}. Tran vd.\ Grounding DINO'yu damıtmayla birleştirerek tabela tespiti ve sınıflandırması yapmış \cite{tran2025gdino}, Gan vd.\ ise çok adımlı akıl yürütmeyle sıfır atışlı ince taneli tabela tanıma gerçekleştirmiştir \cite{gan2025crossdomain}. Garg ve Aich, görsel-dil modellerinin ince taneli tabelalarda zorlandığını, öz-denetimli DINOv2 özniteliklerinin \cite{oquab2023dinov2} ise güçlü olduğunu göstermiştir \cite{garg2025mapillary}. Kanonik tabela görüntülerinden prototip tabanlı tek örnekli tanıma Kim vd.\ tarafından incelenmiştir \cite{kim2019vpe}. TT100K \cite{zhu2016tt100k} gibi büyük tabela kıyaslamaları ise tam denetimlidir.
+
+\subsection{Çalışmanın katkıları}
+Yeniden üretim sonuçlarımızda (Bölüm~\ref{sec:res-repro}) FUSED-Net tabelaların çoğunun yerini doğru bulmaktadır: BDTSD'de sınıftan bağımsız AP50 \%83--89 iken sınıfa duyarlı AP50 \%44--78'dir. Kalan hataların büyük kısmı yanlış sınıftır; özellikle görsel olarak benzer ve birbirinin aynası olan tabelalar karıştırılmaktadır. Bu nedenle dedektör korunmuş ve ona hafif, eğitim gerektirmeyen bir doğrulama aşaması eklenmiştir. Çalışmanın katkıları şunlardır:
+\begin{enumerate}
+\item FUSED-Net'in BDTSD'de her senaryo için üç destek örneklemiyle (12 koşu) bağımsız olarak yeniden üretilmesi; bildirilen AP ile en fazla 2,2 puan fark;
+\item donuk bir DINOv2 kodlayıcısı ve aynı $k$ destek kırpıntısı üzerinde kurulan lojistik regresyonla her tespiti yeniden sıralayan bir skor füzyonu aşaması; bu aşama BDTSD'de ve bir Türk veri setinde 24 eşleştirilmiş koşunun tamamında AP50'yi artırırken dedektörün sınıfını DINOv2'nin sınıfıyla değiştirmek artırmamaktadır;
+\item Türk tabela kırpıntıları üzerinde, çoğaltılmış resmî şablonların (sıfır ve az örnekte), CLS belirteci yerine yama ızgarası özniteliklerinin ve ayna sınıfları için yatay çevirmeden kaçınmanın katkısını gösteren bir tanıma çalışması;
+\item açık kod, yakın kopyaları dikkate alan veri bölümleri ve bir Gradio prototipi.
+\end{enumerate}
+
+\subsection{Makalenin organizasyonu}
+Bölüm~\ref{sec:methods} verileri, temel yöntemi, önerilen füzyon aşamasını, deney düzenini ve prototipi açıklamaktadır. Bölüm~\ref{sec:results} yeniden üretimi, ana sonuçları, ablation çalışmasını ve hız analizini sunmaktadır. Bölüm~\ref{sec:discussion} bulguları ve sınırlılıkları tartışmakta, Bölüm~\ref{sec:conclusion} ise çalışmayı sonuçlandırmaktadır.
+
+%% =====================================================================
+\section{Materyal ve yöntem}
+\label{sec:methods}
+
+\subsection{Veri seti ve ön işleme}
+\textit{BDTSD.} Bangladeş Trafik Tabelası Tespit veri seti \cite{ashik2022bdtsd}, FUSED-Net'in hedef veri setidir (15 sınıf). Yazarların $k$ örnekli destek bölmeleri ($k\in\{1,3,5,10\}$ için üçer örneklem) kullanılmış ve değerlendirme \texttt{bdtsd\_val} üzerinde yapılmıştır. Veri yükleme darboğazını gidermek için görüntüler, dedektörün test sırasındaki yeniden boyutlandırmasıyla uyumlu olarak kısa kenarı en fazla 800, uzun kenarı en fazla 1333 piksel olacak şekilde önceden küçültülmüş ve kutular buna göre ölçeklenmiştir; kısa bir sınama koşusunda bu işlem AP'yi değiştirmemiştir.
+
+\textit{Türk trafik tabelaları.} Türk veri seti, Roboflow Universe'te G.~Evlek tarafından paylaşılan açık \textit{Trafik işaretleri veriseti}dir \cite{evlek2021trafik} (2.885 görüntü, YOLO biçimi, CC BY 4.0). Set ekibin Roboflow çalışma alanına kopyalanmış ve çoğaltma uygulanmadan dışa aktarılmıştır; görüntüler yazarlar tarafından toplanmamıştır. Trafik ışıkları çıkarılmış ve 13 tabela sınıfı kalmıştır (Şekil~\ref{fig:dataset}). Video kareleri ve aynı tabelanın tekrarlanan fotoğrafları rastgele bölmeyi iyimser kılacağından görüntüler algısal özet (dHash) ile gruplanmış ve gruplar bütün olarak destek havuzuna (\%30) ya da test setine (\%70) atanmıştır; hiçbir grup iki tarafta birden yer almamaktadır. Tespit test seti 1.916 görüntü ve 2.455 kutudan, destek havuzu 804 görüntü ve 1.057 kutudan oluşmaktadır. Her $k\in\{1,3,5,10\}$ ve üç tohum için destek bölmesi, her sınıfta en az $k$ kutu olana kadar havuzdan açgözlü biçimde görüntü eklenerek oluşturulmuştur; BDTSD bölmelerinde olduğu gibi seçilen bir görüntünün tüm kutuları korunmuştur. Tanıma çalışması için her kutu \%10 payla kırpılmıştır (3.342 kırpıntı: 1.012 havuz, 2.330 test).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures_tr/fig_dataset.pdf}
+\caption{Grup bazlı bölme sonrasında Türk veri setinin sınıf dağılımı. Destek havuzu ve test örnekleri üst üste gösterilmiş, toplam her çubuğun sonuna yazılmıştır. Sınıflar arasında altı kata varan dengesizlik bulunduğundan doğruluğun yanında makro ortalamalı ölçütler de raporlanmıştır.}
+\label{fig:dataset}
+\end{figure}
+
+\textit{Resmî şablonlar.} 13 sınıfın 11'i için resmî Türk tabela çizimi Wikimedia Commons'tan (CC BY-SA 4.0) alınmıştır; \textit{azami hız 20} ve \textit{durak} için resmî çizim bulunamamıştır. Her şablon rastgele perspektif bükmesi, ölçek, döndürme ($\pm8^\circ$), arka plan (destek havuzundan kırpıntılar, renk geçişleri ya da gürültü), parlaklık, karşıtlık, bulanıklık ve düşük çözünürlük dönüşümleriyle çoğaltılmıştır (Şekil~\ref{fig:templates}). Yatay çevirme bilerek kullanılmamıştır; çünkü bir tabelayı ayna sınıfına dönüştürmektedir (örneğin \textit{sağa dönülmez}'i \textit{sola dönülmez}'e).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures_tr/fig_templates.pdf}
+\caption{Şablon çoğaltma. Her satırda resmî şablon, dört çoğaltılmış görüntü ve destek havuzundan aynı sınıfa ait iki gerçek kırpıntı yer almaktadır. Çoğaltma gerçek kırpıntılardaki perspektifi, uzaklık bulanıklığını, ışığı ve arka planı taklit etmektedir; ilk iki satır birbirinin ayna sınıfı olduğundan yatay çevirme kullanılmamıştır.}
+\label{fig:templates}
+\end{figure*}
+
+\subsection{Temel yöntem: FUSED-Net}
+FUSED-Net \cite{rahman2024fusednet}, ResNet-101 FPN omurgalı bir Faster R-CNN'dir \cite{ren2017faster}. Alman, Amerikan ve Sloven tabela veri setlerinin birleşimiyle (MTSDD) ön-eğitilmekte, ardından hedef veri setinin $k$ örnekli destek kümesi üzerinde yazarların takvimiyle (1 örnek için 1.500, 3 ve 5 örnek için 2.500, 10 örnek için 3.000 iterasyon) ince ayarlanmaktadır. Yazarların kodu ve yapılandırması değiştirilmeden kullanılmış; Türk veri seti için yalnızca sınıf sayısı ve veri seti adları değiştirilmiştir. İki pratik değişiklik gerekmiştir: kod tabanı güncel PyTorch ve CUDA sürümleriyle, Detectron2 kaynaktan derlenerek kurulmuş ve değerlendirici içinde BDTSD açıklama dosyalarını bekleyen bir görselleştirme çağrısı yalnızca BDTSD ile sınırlandırılmıştır.
+
+\subsection{Önerilen yöntem: eğitimsiz DINOv2 doğrulaması ve skor füzyonu}
+\label{sec:method-fusion}
+Önerilen hat Şekil~\ref{fig:pipeline}'de gösterilmiştir. Aşama~1, ince ayarlanmış FUSED-Net'tir ve kutular $b_i$, sınıflar $c_i$ ve skorlar $s_i$ üretir. Aşama~2 her tespiti \%10 payla kırpar ve $224\times224$ boyutuna getirir. Donuk bir DINOv2 ViT kodlayıcısı \cite{oquab2023dinov2} yama belirteçleri üretir; bunlar $8\times8$ bir ızgaraya ortalama havuzlanır ve her hücre L2 ile normalleştirilir. Böylece ok yönü gibi kaba uzamsal düzen korunur; tek bir CLS belirteci bu bilgiyi kaybetmektedir. FUSED-Net'in ince ayarında kullanılan sınıf başına aynı $k$ destek kutusunun öznitelikleri üzerinde bir lojistik regresyon sınıflandırıcısı ($C=10$) kurulur. İsteğe bağlı olarak çoğaltılmış şablonlar da destek kümesine eklenir (Bölüm~\ref{sec:res-ablation}). Aşama~2'de hiçbir ağ ağırlığı eğitilmez; sınıflandırıcının kurulması yaklaşık bir saniye sürer.
+
+Aşama~2 dedektörün sınıfını değiştirmez. Bunun yerine tespit skoru, doğrulayıcının tespit edilen sınıfa verdiği olasılıkla birleştirilir:
+\begin{equation}
+\hat{s}_i = s_i^{\,1-w}\; p\!\left(c_i \mid x_i\right)^{w}, \qquad 0 \le w \le 1,
+\label{eq:fusion}
+\end{equation}
+Burada $x_i$ kırpıntıdır. Kutular ve sınıflar olduğu gibi kaldığından yalnızca tespitlerin sıralaması değişir; doğrulayıcının sınıfına katılmadığı tespitler sıralamada aşağı itilir ve bu da belirli bir duyarlılıkta kesinliği artırır. $w=0$ için Denklem~\eqref{eq:fusion} FUSED-Net'i birebir verir. Deneylerden önce seçilen $w=0,5$ ana ayar olarak raporlanmış, diğer değerler ise test seti $w$'yi ayarlamak için kullanılmaması gerektiğinden ablation olarak verilmiştir.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures_tr/fig_pipeline.pdf}
+\caption{Önerilen iki aşamalı hat. Aşama~1 (FUSED-Net) tabelaları tespit eder ve sınıflandırır. Aşama~2 her tespiti kırpar ve donuk bir DINOv2 kodlayıcısı ile $k$ destek kırpıntısı üzerinde kurulan lojistik regresyonla puanlar. Denklem~\eqref{eq:fusion}'deki birleşik skor, kutuları ve sınıfları değiştirmeden tespitleri yeniden sıralar. Sahne bir Türk test görüntüsüdür; kutular gösterim amacıyla çizilmiştir.}
+\label{fig:pipeline}
+\end{figure*}
+
+\subsection{Deney düzeni ve başarı ölçütleri}
+Tespit, FUSED-Net'in de raporladığı COCO AP@[.5:.95] ve AP50 ölçütleriyle değerlendirilmiştir \cite{lin2014coco}. Her ayar üç destek örneklemiyle koşulmuş ve ortalama $\pm$ standart sapma olarak raporlanmıştır. Değerlendirme betiğimiz FUSED-Net'in ham çıktısının AP'sini yeniden hesaplamaktadır (\textit{kontrol} koşusu); 24 koşunun tamamında Detectron2'nin bildirdiği AP birebir elde edilmiş ve betik böylece doğrulanmıştır. Füzyonun yanında, başlangıçta planlanan ve dedektörün sınıfının doğrulayıcının birinci sınıfıyla değiştirildiği varyant (\textit{FUSED-Net kutusu + DINOv2 sınıfı}) ile kutu başına ikinci bir hipotez tutan ilk-2 varyantı da değerlendirilmiştir.
+
+Kırpıntılar üzerinde tanıma; top-1 doğruluk, makro-F1 ve ayna karışma oranı (ayna sınıfına ait kırpıntıların ayna sınıfı olarak tahmin edilme oranı) ile ölçülmüştür. İstatistiksel anlamlılık eşleştirilmiş örnek--tohum koşuları ve sınıflar üzerinde Wilcoxon işaretli sıralar testiyle \cite{wilcoxon1945} ($\alpha=0,05$) sınanmıştır. İnce ayar Google Colab'da bir NVIDIA L4 (24\,GB) üzerinde, tanıma çalışması ve Aşama~2'nin süre ölçümleri ise bir dizüstü RTX~3050~Ti (4\,GB) üzerinde yapılmıştır. Öz-denetimli olmayan karşılaştırma kodlayıcısı olarak global ortalama havuzlamalı ImageNet ResNet-50 \cite{he2016resnet} kullanılmıştır.
+
+\subsection{Prototip mimarisi}
+Prototip üç sekmeli bir Gradio web uygulamasıdır. Birinci sekmede kullanıcı bir görüntü yükler (ya da örneklerden birini seçer); FUSED-Net tabelaları tespit eder, doğrulayıcı onları yeniden puanlar ve sonuç kutularla, dedektör skoru, doğrulayıcı olasılığı ve birleşik skoru içeren bir tabloyla, eşleşen resmî şablonla ve işlem süresiyle gösterilir. Bir anahtar \textit{yalnız FUSED-Net}, \textit{füzyon} ve \textit{DINOv2 sınıfı} modlarını karşılaştırır; kaydırıcılar $w$'yi ve skor eşiğini ayarlar. İkinci sekmede kullanıcı birden beşe kadar kırpıntıdan ya da bir şablondan yeni bir sınıf ekler; doğrulayıcı yeniden eğitim olmadan saniyeler içinde güncellenir ve az örnekli senaryo etkileşimli olarak gösterilir. Üçüncü sekme sonuçları özetler. Prototip tek bir tüketici grafik işlemcisinde çalışmakta, destek öznitelikleri diskte önbelleklenmektedir.
+
+%% =====================================================================
+\section{Bulgular}
+\label{sec:results}
+
+\subsection{Temel yöntemin tekrarlanması}
+\label{sec:res-repro}
+Tablo~\ref{tab:main} ve Şekil~\ref{fig:replication} yeniden üretimimizi FUSED-Net için bildirilen değerlerle karşılaştırmaktadır. Fark 1, 3, 5 ve 10 örnek için sırasıyla $+0,7$, $-0,7$, $+2,2$ ve $+0,3$ AP puanıdır; örneklemler arası standart sapma 0,6--1,1 puandır. Eğitim yazarların takvimi içinde düzgün biçimde yakınsamaktadır (Şekil~\ref{fig:loss}). Tahmin edilen sınıfı göz ardı eden sınıftan bağımsız AP50, BDTSD'de \%83--89, Türk setinde \%88--95 olup sınıfa duyarlı AP50'nin çok üzerindedir; dolayısıyla darboğaz konum bulma değil sınıflandırmadır.
+
+\begin{table}[t]
+\centering
+\caption{Karşılaştırma tablosu (BDTSD, AP@[.5:.95], \%, üç örneklemin ortalaması $\pm$ standart sapma). Geliştirilmiş yöntem, DINOv2-L ve $w=0,5$ ile Denklem~\eqref{eq:fusion}'deki füzyondur.}
+\label{tab:main}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccc}
+\toprule
+Örnek & Makalenin sonucu \cite{rahman2024fusednet} & Bizim tekrarımız & Geliştirilmiş yöntem (füzyon) \\
+\midrule
+1  & 26,64 & 27,29 $\pm$ 0,76 & \textbf{29,71} $\pm$ 0,56 \\
+3  & 44,22 & 43,50 $\pm$ 1,05 & \textbf{46,08} $\pm$ 0,55 \\
+5  & 45,94 & 48,13 $\pm$ 0,64 & \textbf{50,61} $\pm$ 0,41 \\
+10 & 54,44 & 54,70 $\pm$ 1,09 & \textbf{56,54} $\pm$ 0,67 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\begin{minipage}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures_tr/fig_replication.pdf}
+\caption{BDTSD'de FUSED-Net için bildirilen ve yeniden üretilen AP. Hata çubukları üç destek örneklemi üzerindeki standart sapmayı göstermektedir.}
+\label{fig:replication}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures_tr/fig_loss.pdf}
+\caption{Türk setinde FUSED-Net ince ayarının eğitim kaybı (10 örnek, ilk örneklem; her 20 iterasyondaki ham değerler ve 7 noktalı hareketli ortalama). Öğrenme hızı (ÖH) 2.500. iterasyonda düşürülmektedir.}
+\label{fig:loss}
+\end{minipage}
+\end{figure*}
+
+\subsection{Önerilen yöntemin sonuçları}
+Tablo~\ref{tab:ap50} ve Şekil~\ref{fig:kshot} her iki veri seti için AP50 değerlerini vermektedir. Füzyon, iki veri setinde de her örnek sayısında FUSED-Net'i iyileştirmektedir: BDTSD'de 3,7, 3,7, 3,9 ve 2,8 puan, Türk setinde 3,4, 5,9, 6,5 ve 8,0 puan. İyileşme, Türk setindeki 12 örnek--tohum çiftinin tamamında pozitiftir (en küçük $+1,5$; tek yönlü Wilcoxon $W=78$, $p=2,4\times10^{-4}$) ve eşleştirilmiş sonuçlara göre BDTSD'deki 12 çiftin tamamında da pozitiftir. Türk setinde kazanç AP@[.5:.95] için de geçerlidir (1 örnekte 31,3'ten 33,7'ye, 10 örnekte 50,9'dan 56,8'e).
+
+Sınıfı DINOv2'den alan ve başlangıçta planlanan varyant, 1--3 örnekte FUSED-Net'ten belirgin biçimde kötüdür (örneğin Türk setinde 1 örnekte 25,6'ya karşı 48,2 AP50) ve ancak 10 örnekte ona yetişmektedir. Az sayıda destek kırpıntısıyla doğrulayıcı tek başına ince ayarlanmış dedektörden zayıf bir sınıflandırıcıdır; ancak olasılıkları tamamlayıcı bilgi taşımaktadır. Yardımcı olan, ikisinden birini seçmek değil ikisini birleştirmektir.
+
+\begin{table*}[t]
+\centering
+\caption{FUSED-Net, sınıf değiştirme varyantı ve önerilen füzyonun (DINOv2-L, $w=0,5$) AP50 değerleri (\%, üç örneklemin ortalaması; Türk seti için $\pm$ standart sapma).}
+\label{tab:ap50}
+\begin{tabular}{llcccc}
+\toprule
+Veri seti & Yöntem & 1 & 3 & 5 & 10 \\
+\midrule
+\multirow{4}{*}{BDTSD}
+ & FUSED-Net & 44,5 & 61,7 & 68,9 & 77,6 \\
+ & FUSED-Net kutusu + DINOv2 sınıfı & 27,1 & 40,8 & 51,0 & 68,0 \\
+ & FUSED-Net kutusu + DINOv2 ilk-2 & 31,6 & 49,1 & 56,8 & 73,0 \\
+ & Füzyon (önerilen) & \textbf{48,2} & \textbf{65,4} & \textbf{72,8} & \textbf{80,4} \\
+\midrule
+\multirow{4}{*}{Türk}
+ & FUSED-Net & 48,2 $\pm$ 3,6 & 60,0 $\pm$ 2,6 & 61,5 $\pm$ 2,3 & 70,0 $\pm$ 1,4 \\
+ & FUSED-Net kutusu + DINOv2 sınıfı & 25,6 $\pm$ 5,1 & 50,0 $\pm$ 6,7 & 58,6 $\pm$ 3,5 & 72,7 $\pm$ 3,1 \\
+ & FUSED-Net kutusu + DINOv2 ilk-2 & 32,0 $\pm$ 3,5 & 57,3 $\pm$ 4,8 & 64,8 $\pm$ 1,7 & \textbf{78,1} $\pm$ 2,7 \\
+ & Füzyon (önerilen) & \textbf{51,7} $\pm$ 1,8 & \textbf{65,9} $\pm$ 3,0 & \textbf{67,9} $\pm$ 1,9 & 78,0 $\pm$ 1,2 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures_tr/fig_kshot.pdf}
+\caption{(a) BDTSD ve (b) Türk setinde örnek sayısına göre AP50. Gölgeli bantlar üç örneklem üzerindeki $\pm1$ standart sapmayı göstermektedir (Türk seti). Dedektörün sınıfını DINOv2'nin sınıfıyla değiştirmek (kareler) az örnekte zarar verirken skorları birleştirmek (eşkenar dörtgenler) her örnek sayısında yarar sağlamaktadır.}
+\label{fig:kshot}
+\end{figure*}
+
+Şekil~\ref{fig:perclass} Türk setindeki 10 örnekli sonucu sınıflara ayırmaktadır. En büyük kazançlar ayna ve ok sınıflarındadır: \textit{ileri veya sola} ($+23,7$ AP), \textit{sola dönülmez} ($+18,1$), \textit{sağa dönülmez} ($+15,5$) ve \textit{sola mecburi} ($+9,2$). Üç sınıf 2--4 puan kaybetmektedir (\textit{park yasak}, \textit{azami hız 30}, \textit{girilmez}). 13 sınıf üzerinde kazanç anlamlıdır (Wilcoxon $W=14$, $p=0,027$, çift yönlü).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.88\linewidth]{figures_tr/fig_perclass.pdf}
+\caption{Türk test setinde sınıf bazlı AP (10 örnek, ilk örneklem); sınıflar füzyonun FUSED-Net'e göre kazancına (sağda yazılı) göre sıralanmıştır. En çok ayna ve ok sınıfları kazanmaktadır.}
+\label{fig:perclass}
+\end{figure}
+
+\subsection{Ablation çalışması}
+\label{sec:res-ablation}
+\textit{Füzyon ağırlığı ve kodlayıcı boyutu.} Tablo~\ref{tab:wsweep} $w$'yi ve DINOv2 boyutunu değiştirmektedir. Her ayar FUSED-Net'i ($w=0$) iyileştirmektedir. Daha yüksek ağırlıklar daha fazla örnekte avantajlıdır: 1 örnekte $w=0,5$, 3--10 örnekte $w=0,75$ en iyisidir. $w=0,5$'te DINOv2-L, DINOv2-B'den 1,2--1,6 AP50 daha iyidir. $w$ test setinde tarandığından tablodaki en iyi değerler iyimserdir; adil ana sonuç sabit $w=0,5$'tir.
+
+\begin{table}[t]
+\centering
+\caption{Türk setinde füzyon ağırlığı $w$ ve DINOv2 kodlayıcısının ablation'ı (AP50, \%, üç örneklemin ortalaması). $w=0$ FUSED-Net'tir.}
+\label{tab:wsweep}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{llcccc}
+\toprule
+Kodlayıcı & $w$ & 1 & 3 & 5 & 10 \\
+\midrule
+-- & 0 (FUSED-Net) & 48,2 & 60,0 & 61,5 & 70,0 \\
+DINOv2-B & 0,25 & 50,0 & 63,8 & 65,6 & 75,2 \\
+DINOv2-B & 0,50 & 50,2 & 64,6 & 66,8 & 76,4 \\
+DINOv2-B & 0,75 & 48,8 & 64,6 & 67,6 & 77,3 \\
+DINOv2-L & 0,50 & \textbf{51,7} & 65,9 & 67,9 & 78,0 \\
+DINOv2-L & 0,75 & 51,3 & \textbf{66,9} & \textbf{69,5} & \textbf{79,6} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\textit{Doğrulayıcının bileşenleri.} Tanımanın tespit hatalarından bağımsız ölçülmesi için doğrulayıcı, gerçek kutularla kırpılmış 2.330 Türk test kırpıntısı üzerinde incelenmiştir (Şekil~\ref{fig:ablation}, Tablo~\ref{tab:crops}). Tam yapılandırmadan (DINOv2-B, $8\times8$ yama ızgarası, lojistik regresyon, çoğaltılmış şablonlar ve gerçek kırpıntılar) başlanarak her seferinde bir bileşen değiştirilmiştir:
+\begin{itemize}
+\item \textit{Şablonlar.} Şablonlar olmadan (yalnız gerçek kırpıntılar) top-1 doğruluk 1 örnekte \%74,8'den \%42,5'e, 10 örnekte \%92,1'den \%85,2'ye düşmektedir. Yalnız şablonlarla (0 örnek) doğrulayıcı 13 sınıfın tamamında \%70,2, şablonu olan 11 sınıfta ise \%81,6 (DINOv2-L: \%87,0) doğruluğa ulaşmaktadır. Sınıflar üzerinden ortalandığında şablonlar 1 örnekte 28,3 puan eklemektedir; sınıf bazlı fark 5 ve 10 örnekte anlamlı (Wilcoxon $p=0,027$ ve $p=0,040$), 1 ve 3 örnekte ise şablonu olmayan iki sınıfın başarısız olması nedeniyle anlamlı değildir ($p=0,07$ ve $p=0,13$; Şekil~\ref{fig:confusion}).
+\item \textit{Şablon çoğaltma.} Çoğaltılmış görüntüler yerine ham şablonları kullanmak 0--3 örnekte 9--19 puan kaybettirmektedir.
+\item \textit{Öznitelikler.} CLS belirteci her örnek sayısında yama ızgarasından 21--26 puan geridedir; ızgara ok yönünü korumaktadır.
+\item \textit{Yatay çevirme.} Çevirme ile çoğaltma doğruluğu 12--15 puan düşürmekte, ayna karışmasını \%4--17'den \%35--46'ya çıkarmaktadır.
+\item \textit{Kodlayıcı.} ImageNet ResNet-50 öznitelikleri DINOv2-B'den 18--22 puan geridedir (1 örnekte Wilcoxon $p=0,002$); prototip (en yakın sınıf ortalaması) sınıflandırıcısı lojistik regresyondan 11--25 puan geridedir.
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.88\linewidth]{figures_tr/fig_ablation.pdf}
+\caption{Türk test kırpıntılarında doğrulayıcının ablation'ı (top-1 doğruluk, üç örneklemin ortalaması). Her çizgi tam yapılandırmanın bir bileşenini değiştirmektedir.}
+\label{fig:ablation}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.60\textwidth]{figures_tr/fig_confusion.pdf}
+\caption{Tam doğrulayıcının 1 örnekteki karmaşıklık matrisi (üç örneklem birleştirilmiş, satır bazında normalleştirilmiş, $\ge\%3$ değerler yazılmıştır). Şablonu olmayan iki sınıf en yakın şablonlu sınıf tarafından yutulmaktadır.}
+\label{fig:confusion}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{Türk test kırpıntılarında tanıma: sınıf başına 0--10 gerçek örnek için top-1 doğruluk (\%), üç örneklemin ortalaması.}
+\label{tab:crops}
+\begin{tabular}{lccccc}
+\toprule
+Yapılandırma & 0 & 1 & 3 & 5 & 10 \\
+\midrule
+Tam (DINOv2-B, ızgara, lojistik, şablon + gerçek) & \textbf{70,2} & 74,8 & \textbf{82,6} & \textbf{88,0} & 92,1 \\
+\quad yalnız gerçek kırpıntılar & -- & 42,5 & 63,1 & 70,3 & 85,2 \\
+\quad ham (çoğaltılmamış) şablonlar & 60,2 & 55,8 & 73,5 & 78,8 & 88,5 \\
+\quad CLS belirteci & 49,1 & 53,6 & 58,4 & 62,1 & 70,3 \\
+\quad prototip sınıflandırıcı & 58,9 & 63,4 & 61,3 & 62,7 & 70,5 \\
+\quad yatay çevirme ile & 57,9 & 59,7 & 67,9 & 72,6 & 78,2 \\
+\quad DINOv2-S & 63,7 & 71,4 & 79,9 & 86,1 & 91,8 \\
+\quad DINOv2-L & \textbf{74,8} & \textbf{77,1} & 82,0 & 86,0 & \textbf{92,6} \\
+\quad ImageNet ResNet-50 & 49,3 & 53,2 & 64,3 & 67,0 & 72,3 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Şekil~\ref{fig:confusion} doğrulayıcının 1 örnekte nerede başarısız olduğunu göstermektedir. Şablonu olmayan iki sınıf neredeyse tamamen görsel olarak benzer şablonlu bir sınıf tarafından yutulmaktadır (\textit{durak}, \textit{park yeri} olarak; \textit{azami hız 20}, \textit{azami hız 30} olarak); çünkü tek bir gerçek kırpıntı, komşu şablonun 20 çoğaltılmış görüntüsü karşısında ağırlığını kaybetmektedir. Kalan karışmalar ok tabelaları arasındadır.
+
+\subsection{Hız ve kaynak kullanımı analizi}
+Şekil~\ref{fig:speed}, 5 örnekteki tanıma doğruluğunu dizüstü grafik işlemcisinde kırpıntı başına Aşama~2 gecikmesine karşı göstermektedir. DINOv2-S kırpıntı başına 2,5\,ms, DINOv2-B 5,6\,ms, DINOv2-L 14,6\,ms gerektirmektedir; 5 örnekte en doğrusu DINOv2-B'dir ve DINOv2-S yalnızca 1,9 puan kaybetmektedir. ResNet-50, DINOv2-S kadar hızlı ancak 19 puan daha az doğrudur. FUSED-Net ince ayarı L4'te iterasyon başına 1,28\,s sürmüş ve en fazla 3,9\,GB bellek kullanmıştır; bu, koşu başına 32--64 dakikaya karşılık gelmektedir. 24 ince ayar koşusunun tamamı yaklaşık 24 GPU-saati sürmüştür. Prototipin uçtan uca gecikmesi, demo dizüstü bilgisayarında (RTX~4050 Laptop GPU, 6\,GB; Ubuntu 22.04) 10 örnekli FUSED-Net ile altı Türk test görüntüsü üzerinde ölçülmüştür (iki ısınma turundan sonra beş tekrarın medyanı). Aşama~1 görüntü başına 161\,ms sürmektedir. Görüntü başına ortalama 4,8 aday tespitle Aşama~2, DINOv2-B ile 33\,ms, DINOv2-L ile 97\,ms eklemekte; toplam süre görüntü başına \textbf{194\,ms} ve \textbf{259\,ms}, en yüksek GPU belleği ise 1,1 ve 2,1\,GB olmaktadır. Burada Aşama~2'nin kırpıntı başına maliyeti Şekil~\ref{fig:speed}'dekinden yüksektir; çünkü bir görüntünün kırpıntıları 64'lük yığınlar yerine küçük bir yığın hâlinde kodlanmaktadır. Böylece prototip DINOv2-B ile proje önerimizdeki görüntü başına 200\,ms hedefini karşılamakta, en doğru ayar olan DINOv2-L ise bu hedefi yaklaşık \%30 aşmaktadır. Tek bir şablondan yeni sınıf eklemek 12--21\,s sürmüştür.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.86\linewidth]{figures_tr/fig_speed.pdf}
+\caption{Aşama~2 kodlayıcısının hız--doğruluk dengesi: 5 örnekte Türk test kırpıntılarındaki top-1 doğruluğun kırpıntı başına gecikmeye karşı gösterimi (RTX~3050~Ti, 4\,GB, karma duyarlık, 64'lük yığın).}
+\label{fig:speed}
+\end{figure}
+
+%% =====================================================================
+\section{Tartışma}
+\label{sec:discussion}
+
+\subsection{Bulguların yorumu}
+Yeniden üretim, FUSED-Net'in yayımlanmış sonuçlarını doğrulamakta ve sınıftan bağımsız AP ile birlikte yöntemin kalan hatasının sınıflandırmada olduğunu göstermektedir. Akla ilk gelen çözüm, yani sınıfa güçlü bir donuk kodlayıcının karar vermesi, başarısız olmuştur: sınıf başına bir ila üç örnekle DINOv2 öznitelikleri üzerindeki doğrusal bir sınıflandırıcı, ince ayarlanmış dedektör başlığından daha zayıftır. Ancak iki sınıflandırıcı farklı hatalar yapmaktadır. Dedektör başlığı kutunun bağlamını tespit çözünürlüğünde görmekte, doğrulayıcı ise büyütülmüş bir kırpıntıyı açık bir uzamsal ızgarayla görmektedir. İki skorun çarpılması dedektörün kararını korumakta ve doğrulayıcının olası bulmadığı tespitlerin sırasını düşürmektedir. Kazancın en büyük olduğu yerlerin ayna sınıfları olması bundandır: ızgara tabanlı öznitelik, dedektörün karıştırdığı ok yönünü doğrudan kodlamaktadır. Kazancın $k$ ile artması da doğrulayıcı başlığının giderek daha güvenilir hâle gelmesiyle açıklanmaktadır.
+
+Türk setinde iyileşme 3--10 örnekte (5,9--8,0 AP50) 1 örnekten (3,4) büyüktür; BDTSD'de ise en büyük iyileşme 1--5 örnektedir. Proje önerimizde 1 ve 3 örnekte $+5$ AP50 hedefi (H1) konmuştu. Sabit $w=0,5$ ile bu hedef Türk setinde 3 örnekte tutmakta, 1 örnekte tutmamakta; BDTSD'de ise tutmamaktadır. $w$ test setinde ayarlandığında BDTSD'de 1 örnekte tutmaktadır. Bu nedenle H1 kısmen desteklenmiş kabul edilmiştir.
+
+Tanıma çalışması, resmî şablonların Türk tabelaları için ucuz ve etkili bir denetim kaynağı olduğunu göstermektedir: şablonlar sıfır atışlı tanımayı mümkün kılmakta ve az örnekte sınıf başına birkaç gerçek örneğe denk bir katkı sağlamaktadır. Çoğaltma vazgeçilmezdir ve yöne bağlı tabelalarda yatay çevirme kullanılmamalıdır.
+
+\subsection{Literatürle karşılaştırma}
+Yeniden ürettiğimiz AP, FUSED-Net'in \cite{rahman2024fusednet} bildirdiği aralıktadır ve yayımlanmış değerlerin güvenilirliğini desteklemektedir. Han ve Lim \cite{han2024fm} ile Garg ve Aich \cite{garg2025mapillary} donuk DINOv2 özniteliklerini az örnekli tespit ve ince taneli tabela tanımada güçlü bulmuştur; sonuçlarımız şablonlu tanıma için bu bulgularla uyumludur, ancak çok az örnekte bu özniteliklerin ince ayarlanmış bir dedektörün yerine geçmek yerine onu doğrulamak için kullanılmasının daha iyi olduğunu göstermektedir. Metne dayanan ve ön denemelerimizde BDTSD'de zayıf kalan (sınıftan bağımsız AP50 \%39) açık sözlü yaklaşımlardan \cite{liu2023gdino,tran2025gdino} farklı olarak doğrulayıcı, tabelalar için belirsizlik içermeyen görsel örnekleri ve resmî çizimleri kullanmaktadır. Tam denetimli Türk tabela dedektörleriyle \cite{gezgin2024mms,koylu2026turkish} karşılaştırıldığında, bizim düzenimiz sınıf başına en fazla on etiketli kutu kullanmaktadır.
+
+\subsection{Sınırlılıklar}
+Birincisi, $w$ ve kodlayıcı test setleri üzerinde karşılaştırılmıştır; ana sonuç olarak önceden seçilen $w=0,5$ raporlanmış olsa da Tablo~\ref{tab:wsweep}'teki en iyi değerler iyimserdir. İkincisi, Türk veri seti orta büyüklüktedir ve tarafımızdan toplanmamıştır: görüntüleri birden fazla kameradan ve bir kısmı muhtemelen web'den gelen açık bir Roboflow setidir; bu nedenle çekim koşulları belgelenmemiştir. Algısal özetle gruplama tüm yakın kopyaları yakalayamamaktadır (örneğin aynı tabelanın farklı uzaklıklardan kareleri); bu yüzden destek havuzu ile test seti arasında bir miktar sızıntı kalmış olabilir. Ödev~1'de önerilen ekip verisi ve kayıt oturumu bazlı bölme yerine bu setin kullanılması, zaman ve etiketleme kısıtlarından kaynaklanmıştır. Üçüncüsü, iki sınıfın resmî şablonu yoktur ve çok az örnekte doğrulayıcı bunların şablonlu komşularını kayırmaktadır. Dördüncüsü, birleşik skor yalnızca tespitleri yeniden sıralamaktadır: Aşama~1'in kaçırdığı tabelalar geri kazanılamaz ve doğru bir doğrulayıcı yanlış bir dedektör sınıfını düzeltemez. Son olarak ana karşılaştırmada her ayar için üç örneklem kullanılmış, sınıf bazlı sonuçlar ise yalnızca bir örneklem için incelenmiştir.
+
+\subsection{Gelecek çalışmalar}
+Doğal bir genişletme, doğrulayıcı dedektöre güçlü biçimde katılmadığında alternatif bir sınıf önermesine izin vermek ve $w$'yi destek havuzunun ayrılmış bir kısmında seçmektir. Şablonlar dedektörün kendisini ince ayarlamak için de kullanılabilir; böylece yeni tabela türlerinin sıfır atışlı tespiti mümkün olabilir. Etiketsiz Türk sürüş görüntüleri hat tarafından sözde etiketlenerek öğretmen--öğrenci düzeninde daha hafif bir öğrenci dedektörün eğitiminde kullanılabilir \cite{liu2021unbiased}. Son olarak ayrı kayıt oturumlarında toplanmış daha büyük bir Türk test seti, daha temiz bir alan kayması değerlendirmesine ve gömülü bir cihazda kullanım çalışmasına olanak verecektir.
+
+%% =====================================================================
+\section{Sonuç}
+\label{sec:conclusion}
+Az örnekli trafik tabelası dedektörü FUSED-Net, BDTSD'de yeniden üretilmiş ve yayımlanmış doğruluğu doğrulanmıştır. Yöntemin kalan hataları büyük ölçüde sınıflandırma hatalarıdır. Donuk bir DINOv2 kodlayıcısı ile aynı az sayıda örnek üzerinde kurulan doğrusal bir başlığın her tespiti yeniden puanladığı eğitimsiz ikinci bir aşama, BDTSD'de ve yakın kopyaları dikkate alan yeni bir Türk bölmesinde 24 eşleştirilmiş koşunun tamamında AP50'yi 8 puana kadar ve en çok ayna tabelalarında artırmıştır. Dedektörün sınıfını doğrulayıcının sınıfıyla değiştirmek az örnekte yarar sağlamamıştır. Çoğaltılmış resmî şablonlar Türk tabelalarında \%70 sıfır atışlı tanıma doğruluğu vermiş ve az sayıda gerçek örneğe ucuz bir tamamlayıcı olmuştur. Kodlar, veri bölümleri ve çalışan bir Gradio prototipi açık erişimlidir.
+
+%% =====================================================================
+\section*{Beyanlar}
+
+\textit{Yazar katkıları (CRediT).}
+\textbf{Malik \.{I}leri:} Araştırma (literatür taraması ve eğitimler), Yazılım, Biçimsel analiz, Görselleştirme, Yazım -- ilk taslak, Proje yönetimi.
+\textbf{Sevginur Ankay:} Yöntem, Araştırma (eğitimler), Doğrulama.
+\textbf{Enes Talha Şuekinci:} Veri düzenleme (veri seti bulma ve etiketleme), Kaynaklar.
+\textbf{Hatice Kübra Taplamacı:} Doğrulama, Yazım -- gözden geçirme ve düzenleme.
+
+\textit{Yapay zekâ kullanım beyanı.}
+Bu çalışmanın hazırlanmasında yazarlar Anthropic Claude'u aday kaynakların bulunması, deney betiklerinin yazılması ve hatalarının ayıklanması, şekillerin çizilmesi ve metnin dil bakımından düzenlenmesi amacıyla kullanmıştır. Raporlanan tüm sayılar yazarların kodu tarafından üretilmiştir; tüm kaynaklar ve DOI numaraları Crossref ya da arXiv üzerinden kontrol edilmiştir. Yazarlar içeriği gözden geçirmiş ve düzenlemiş olup içeriğin tüm sorumluluğu yazarlara aittir.
+
+\textit{Veri ve kod erişilebilirliği.}
+Kodlar, veri bölümü dosyaları, sonuç tabloları ve Gradio prototipi \url{https://github.com/blackboard43/Kekstra-proje} adresinde (\texttt{faz2} dizini) erişilebilirdir. BDTSD ve FUSED-Net kodu yazarlarından temin edilebilir \cite{rahman2024fusednet}. Türk veri seti \cite{evlek2021trafik} CC BY 4.0 lisansıyla dağıtılmaktadır; resmî tabela şablonları Wikimedia Commons'tan (CC BY-SA 4.0) alınmıştır.
+
+\textit{Çıkar çatışması beyanı.} Yazarlar herhangi bir çıkar çatışması olmadığını beyan eder.
+
+\FloatBarrier
+\bibliographystyle{elsarticle-num}
+\bibliography{refs}
+
+\end{document}

@@ -1,0 +1,171 @@
+{
+ "ortam": {
+  "python": "3.10.12",
+  "platform": "Linux-6.8.0-107-generic-x86_64-with-glibc2.35",
+  "torch": "2.6.0+cu124",
+  "cuda_available": true,
+  "torch_cuda": "12.4",
+  "gpu": "NVIDIA GeForce RTX 4050 Laptop GPU",
+  "gpu_mem_gb": 5.6,
+  "detectron2": "0.6",
+  "nvidia_driver": "595.71.05",
+  "os": "Ubuntu 22.04.5 LTS"
+ },
+ "ayar": {
+  "assets": "assets",
+  "shot": 10,
+  "backbones": "base,large",
+  "reps": 5,
+  "w": 0.5,
+  "thr": 0.3,
+  "out": "sonuclar_demo"
+ },
+ "omurgalar": {
+  "base": {
+   "kurulum_s": 44.6,
+   "gpu_tepe_mb": 1064,
+   "goruntuler": [
+    {
+     "goruntu": "ornek_00273.jpg",
+     "boyut": "1280x720",
+     "n_tespit": 2,
+     "n_kirpinti": 2,
+     "asama1_ms": 163.1,
+     "asama2_ms": 18.5,
+     "toplam_ms": 181.6
+    },
+    {
+     "goruntu": "ornek_01120.jpg",
+     "boyut": "1280x720",
+     "n_tespit": 2,
+     "n_kirpinti": 2,
+     "asama1_ms": 163.9,
+     "asama2_ms": 17.7,
+     "toplam_ms": 181.7
+    },
+    {
+     "goruntu": "ornek_02262.jpg",
+     "boyut": "1160x720",
+     "n_tespit": 2,
+     "n_kirpinti": 2,
+     "asama1_ms": 168.9,
+     "asama2_ms": 18.6,
+     "toplam_ms": 187.5
+    },
+    {
+     "goruntu": "ornek_02283.jpg",
+     "boyut": "1280x720",
+     "n_tespit": 2,
+     "n_kirpinti": 14,
+     "asama1_ms": 165.7,
+     "asama2_ms": 80.3,
+     "toplam_ms": 245.9
+    },
+    {
+     "goruntu": "ornek_02401.jpg",
+     "boyut": "631x382",
+     "n_tespit": 3,
+     "n_kirpinti": 7,
+     "asama1_ms": 168.8,
+     "asama2_ms": 43.0,
+     "toplam_ms": 211.8
+    },
+    {
+     "goruntu": "ornek_02648.jpg",
+     "boyut": "948x720",
+     "n_tespit": 2,
+     "n_kirpinti": 2,
+     "asama1_ms": 138.0,
+     "asama2_ms": 18.6,
+     "toplam_ms": 156.6
+    }
+   ],
+   "ortalama": {
+    "asama1_ms": 161.4,
+    "asama2_ms": 32.8,
+    "toplam_ms": 194.2,
+    "kirpinti": 4.8
+   },
+   "yeni_sinif_testi": {
+    "kaynak_sablon": "dur",
+    "eklenen_oznitelik": 20,
+    "sure_s": 12.37,
+    "sinif_sayisi_sonra": 14,
+    "sinif_sayisi_sifirlama_sonrasi": 13
+   }
+  },
+  "large": {
+   "kurulum_s": 12.8,
+   "gpu_tepe_mb": 2147,
+   "goruntuler": [
+    {
+     "goruntu": "ornek_00273.jpg",
+     "boyut": "1280x720",
+     "n_tespit": 2,
+     "n_kirpinti": 2,
+     "asama1_ms": 163.2,
+     "asama2_ms": 50.7,
+     "toplam_ms": 213.9
+    },
+    {
+     "goruntu": "ornek_01120.jpg",
+     "boyut": "1280x720",
+     "n_tespit": 2,
+     "n_kirpinti": 2,
+     "asama1_ms": 166.5,
+     "asama2_ms": 50.9,
+     "toplam_ms": 217.5
+    },
+    {
+     "goruntu": "ornek_02262.jpg",
+     "boyut": "1160x720",
+     "n_tespit": 2,
+     "n_kirpinti": 2,
+     "asama1_ms": 166.7,
+     "asama2_ms": 50.5,
+     "toplam_ms": 217.2
+    },
+    {
+     "goruntu": "ornek_02283.jpg",
+     "boyut": "1280x720",
+     "n_tespit": 2,
+     "n_kirpinti": 14,
+     "asama1_ms": 163.8,
+     "asama2_ms": 248.1,
+     "toplam_ms": 411.9
+    },
+    {
+     "goruntu": "ornek_02401.jpg",
+     "boyut": "631x382",
+     "n_tespit": 2,
+     "n_kirpinti": 7,
+     "asama1_ms": 174.0,
+     "asama2_ms": 128.4,
+     "toplam_ms": 302.4
+    },
+    {
+     "goruntu": "ornek_02648.jpg",
+     "boyut": "948x720",
+     "n_tespit": 2,
+     "n_kirpinti": 2,
+     "asama1_ms": 137.1,
+     "asama2_ms": 51.0,
+     "toplam_ms": 188.0
+    }
+   ],
+   "ortalama": {
+    "asama1_ms": 161.9,
+    "asama2_ms": 96.6,
+    "toplam_ms": 258.5,
+    "kirpinti": 4.8
+   },
+   "yeni_sinif_testi": {
+    "kaynak_sablon": "dur",
+    "eklenen_oznitelik": 20,
+    "sure_s": 20.66,
+    "sinif_sayisi_sonra": 14,
+    "sinif_sayisi_sifirlama_sonrasi": 13
+   }
+  }
+ }
+}

@@ -1,0 +1,57 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# --- Kod / model artefaktlari ---
+*.pth
+*.pt
+*.ckpt
+*.onnx
+*.engine
+runs/
+outputs/
+checkpoints/
+wandb/
+lightning_logs/
+
+# --- Veri setleri (repoya girmemeli, cok buyuk) ---
+data/
+datasets/
+*.zip
+*.tar
+*.tar.gz
+
+# --- Gecici dosyalar ---
+*.tmp
+*.log
+_TEMP_*
+_dump_*
+_txt_*
+*.bak
+
+# --- Ofis / isletim sistemi ---
+~$*
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Gizli bilgiler ---
+.env
+*.key
+*.pem
+secrets.*
+
+# --- alt-ajanlarin ham arastirma dokumu (repoya girmesin) ---
+_arastirma/
+faz2/makale/makale_latex.zip
+faz2/demo/assets/models/
+faz2/demo/assets/*.npz
+faz2/demo/.venv/
+
+# Makale sekillerinin PNG kopyalari (LaTeX PDF kullanir)
+faz2/makale/figures/*.png
+faz2/makale/figures_tr/*.png

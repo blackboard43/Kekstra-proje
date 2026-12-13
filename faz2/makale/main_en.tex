@@ -1,0 +1,352 @@
+\documentclass[preprint,5p]{elsarticle}
+
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{mathptmx}
+\else
+  \usepackage{fontspec}
+  \setmainfont{Liberation Serif}
+\fi
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\usepackage{placeins}
+\usepackage{flushend}
+\emergencystretch=1.5em
+
+% Teslimden once doldurulacak yerler kirmizi gorunur; bos kalmamali.
+\newcommand{\TODO}[1]{\textcolor{red}{[#1]}}
+
+\journal{Image Processing (BIL-028) -- Course Project}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{Training-free score fusion with a frozen DINOv2 verifier for few-shot traffic sign detection: reproducing FUSED-Net and extending it to Turkish signs}
+
+\author[sau]{Malik \.{I}leri}
+\author[sau]{Hatice K\"{u}bra Taplamac\i}
+\author[sau]{Sevginur Ankay}
+\author[sau]{Enes Talha \c{S}uekinci}
+\affiliation[sau]{organization={Department of Computer Engineering, Sakarya University of Applied Sciences},
+            city={Sakarya},
+            country={T\"{u}rkiye}}
+
+\begin{abstract}
+Traffic sign designs differ between countries and rare signs have few labelled examples, so fully supervised detectors are expensive to adapt. We first reproduce FUSED-Net, a recent few-shot sign detector, on the Bangladeshi BDTSD benchmark with the authors' code and three support samplings per setting; our AP@[.5:.95] (27.3, 43.5, 48.1 and 54.7 for 1, 3, 5 and 10 shots) matches the reported values within 2.2 points. We then propose a training-free second stage: each detection is cropped and verified by a frozen DINOv2 encoder with a logistic-regression head fitted on the same $k$ support crops, and the detector score is fused with the verifier's probability for the detected class. Replacing the detector's class with the verifier's class reduced accuracy, whereas keeping the class and only re-ranking improved AP50 in all 24 paired runs on two datasets: by 2.8--3.9 points on BDTSD and, on a 13-class Turkish dataset with a near-duplicate-aware split, from 48.2/60.0/61.5/70.0 to 51.7/65.9/67.9/78.0 (Wilcoxon $p<0.001$). The largest gains are on mirror-image classes such as \textit{no left turn} and \textit{no right turn}. On 3,342 Turkish crops, augmented official sign templates add 28 points of top-1 accuracy at one shot and give 70\% accuracy with no real example. The verifier costs 2.5--15\,ms per crop, and the public Gradio prototype processes an image in 194\,ms on a laptop RTX~4050. Code and splits are public.
+\end{abstract}
+
+\begin{highlights}
+\item Independent reproduction of FUSED-Net on BDTSD, three samplings per shot setting.
+\item A frozen DINOv2 verifier re-ranks detections without any training of the detector.
+\item Gains in all 24 paired runs; largest on mirror-image Turkish sign classes.
+\item Augmented official templates enable zero-shot recognition of Turkish signs.
+\item Open code, near-duplicate-aware Turkish splits and a working Gradio prototype.
+\end{highlights}
+
+\begin{keyword}
+few-shot object detection \sep traffic sign recognition \sep DINOv2 \sep score fusion \sep template augmentation \sep reproducibility
+\end{keyword}
+
+\end{frontmatter}
+
+
+%% =====================================================================
+\section{Introduction}
+\label{sec:intro}
+
+\subsection{Problem and motivation}
+Automatic traffic sign recognition is a core perception component of driver assistance and autonomous driving systems \cite{wang2026robust,zhao2026tsr}. Sign designs are standardised within a country but differ between countries in pictograms, colours and fonts, and many sign types are rare in real driving footage. A detector trained on one country's signs therefore cannot be transferred directly, and collecting thousands of labelled images for every sign type of every country is expensive. Few-shot object detection (FSOD) addresses this by adapting a detector to new classes from one to ten labelled examples per class \cite{qiao2021defrcn,su2026hmnet}.
+
+Turkish traffic signs are a practical case. Existing Turkish datasets target fully supervised YOLO-type detectors \cite{gezgin2024mms,koylu2026turkish}, and, to our knowledge, few-shot or template-based recognition of Turkish signs has not been studied. At the same time, the official design of every Turkish sign is published and freely available as a vector drawing; such templates are an inexpensive source of supervision that standard FSOD pipelines do not use \cite{kim2019vpe}.
+
+\subsection{Related work}
+\textit{Few-shot object detection.} Fine-tuning based methods such as DeFRCN \cite{qiao2021defrcn}, which decouples the components of Faster R-CNN \cite{ren2017faster}, have long been strong baselines. When source and target domains differ, the cross-domain FSOD setting applies \cite{xiong2023cdfsod}; CD-ViTO adapts an open-set detector to it \cite{fu2024cdvito}, and recent work shows that cross-domain FSOD can even be done without a region proposal network \cite{chen2026norpn}. Large pre-trained models are reshaping the field: frozen foundation-model features give strong few-shot detectors \cite{han2024fm}, and vision--language models have been evaluated on FSOD benchmarks \cite{madan2023revisiting}. Open-vocabulary detectors such as Grounding DINO \cite{liu2023gdino} and YOLO-World \cite{cheng2024yoloworld} localise objects described by text without additional training.
+
+\textit{Few-shot and zero-shot traffic signs.} FUSED-Net \cite{rahman2024fusednet} fine-tunes a Faster R-CNN, pre-trained on German, American and Slovenian signs, on the Bangladeshi BDTSD dataset \cite{ashik2022bdtsd} and reports state-of-the-art few-shot results; it is the base paper of this work. HM-Net improves the few-shot learning model for sign detection \cite{su2026hmnet}. Tran et al.\ combine Grounding DINO with distillation for sign detection and classification \cite{tran2025gdino}, and Gan et al.\ perform zero-shot fine-grained sign recognition with multi-step reasoning \cite{gan2025crossdomain}. Garg and Aich show that vision--language models struggle with fine-grained signs, whereas self-supervised DINOv2 features \cite{oquab2023dinov2} are strong \cite{garg2025mapillary}. Prototype-based one-shot recognition from canonical sign images was explored by Kim et al.\ \cite{kim2019vpe}. Large sign benchmarks such as TT100K \cite{zhu2016tt100k} remain fully supervised.
+
+\subsection{Contributions}
+In our reproduction (Section~\ref{sec:res-repro}), FUSED-Net localised most signs correctly: its class-agnostic AP50 on BDTSD is 83--89\%, against 44--78\% class-aware. The remaining errors are mainly wrong classes, in particular between visually similar and mirror-image signs. We therefore keep the detector and add a lightweight, training-free verification stage. The contributions are:
+\begin{enumerate}
+\item an independent reproduction of FUSED-Net on BDTSD with three support samplings per shot setting (12 runs), matching the reported AP within 2.2 points;
+\item a score-fusion stage in which a frozen DINOv2 encoder with a logistic-regression head, fitted on the same $k$ support crops, re-ranks every detection; it improves AP50 in all 24 paired runs on BDTSD and on a Turkish dataset, whereas replacing the detector's class with DINOv2's class does not;
+\item a recognition study on Turkish sign crops showing the value of augmented official templates (zero-shot and low-shot), of patch-grid features over the CLS token, and of avoiding horizontal flips for mirror-image classes;
+\item open code, near-duplicate-aware data splits and a Gradio prototype.
+\end{enumerate}
+
+\subsection{Organisation of the paper}
+Section~\ref{sec:methods} describes the data, the base method, the proposed fusion stage, the experimental protocol and the prototype. Section~\ref{sec:results} reports the reproduction, the main results, the ablation study and the speed analysis. Section~\ref{sec:discussion} discusses the findings and their limitations, and Section~\ref{sec:conclusion} concludes.
+
+%% =====================================================================
+\section{Materials and methods}
+\label{sec:methods}
+
+\subsection{Datasets and preprocessing}
+\textit{BDTSD.} The Bangladeshi Traffic Sign Detection dataset \cite{ashik2022bdtsd} is the target dataset of FUSED-Net (15 classes). We use the authors' $k$-shot support splits (three samplings per $k\in\{1,3,5,10\}$) and evaluate on \texttt{bdtsd\_val}. To remove a data-loading bottleneck we resized images offline so that the short side is at most 800 and the long side at most 1333 pixels, matching the detector's test-time resizing, and scaled the boxes accordingly; on a smoke test this did not change AP.
+
+\textit{Turkish traffic signs.} The Turkish dataset is the public Roboflow Universe dataset \textit{Trafik i\c{s}aretleri veriseti} by G.~Evlek \cite{evlek2021trafik} (2,885 images, YOLO format, CC BY 4.0), which was copied into the team's Roboflow workspace and exported without augmentation; the images were not collected by the authors. Traffic lights were removed, which leaves 13 sign classes (Fig.~\ref{fig:dataset}). Video frames and repeated photographs of the same sign make random splits optimistic, so images were grouped by perceptual hash (dHash) and whole groups were assigned to a support pool (30\%) or to the test set (70\%); no group appears in both. The detection test set has 1,916 images with 2,455 boxes and the support pool 804 images with 1,057 boxes. For every $k\in\{1,3,5,10\}$ and three seeds, a support split is drawn by greedily adding pool images until every class has at least $k$ boxes; all boxes of a chosen image are kept, as in the BDTSD splits. For the recognition study, every box was cropped with a 10\% margin (3,342 crops: 1,012 pool, 2,330 test).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig_dataset.pdf}
+\caption{Class distribution of the Turkish dataset after the group-wise split. Support-pool and test instances are stacked; the total is printed at the end of each bar. The classes are imbalanced by a factor of six, so we report macro-averaged measures alongside accuracy.}
+\label{fig:dataset}
+\end{figure}
+
+\textit{Official templates.} For 11 of the 13 classes, the official Turkish sign drawing was taken from Wikimedia Commons (CC BY-SA 4.0); no official drawing was found for \textit{speed limit 20} and \textit{bus stop}. Each template is rendered with random perspective warp, scale, rotation ($\pm8^\circ$), background (crops from the support pool, gradients or noise), brightness, contrast, blur and down-sampling (Fig.~\ref{fig:templates}). Horizontal flipping is deliberately not used, because it turns a sign into its mirror class (e.g.\ \textit{no right turn} into \textit{no left turn}).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/fig_templates.pdf}
+\caption{Template augmentation. Each row shows the official template, four augmented renderings and two real crops of the same class from the support pool. The renderings imitate perspective, distance blur, lighting and background of real crops; horizontal flips are not used because the first two rows are mirror classes of each other.}
+\label{fig:templates}
+\end{figure*}
+
+\subsection{Base method: FUSED-Net}
+FUSED-Net \cite{rahman2024fusednet} is a Faster R-CNN \cite{ren2017faster} with a ResNet-101 FPN backbone. It is pre-trained on a combination of German, American and Slovenian sign datasets (MTSDD) and then fine-tuned on the $k$-shot support set of the target dataset with the authors' schedule (1,500 iterations for 1 shot, 2,500 for 3 and 5 shots, 3,000 for 10 shots). We used the authors' code and configuration unchanged; for the Turkish dataset only the number of classes and the dataset names were changed. Two practical modifications were needed: the code base was built against current PyTorch and CUDA versions with Detectron2 compiled from source, and a visualisation call inside the evaluator that expects BDTSD annotation files was restricted to BDTSD.
+
+\subsection{Proposed method: training-free DINOv2 verification and score fusion}
+\label{sec:method-fusion}
+Fig.~\ref{fig:pipeline} shows the proposed pipeline. Stage~1 is the fine-tuned FUSED-Net, which outputs boxes $b_i$, classes $c_i$ and scores $s_i$. Stage~2 crops every detection with a 10\% margin and resizes it to $224\times224$. A frozen DINOv2 ViT encoder \cite{oquab2023dinov2} produces patch tokens, which are average-pooled to an $8\times8$ grid and L2-normalised per cell. This keeps coarse spatial layout, such as the direction of an arrow, which a single CLS token loses. A logistic-regression classifier ($C=10$) is fitted on the features of the same $k$ support boxes per class that were used to fine-tune FUSED-Net. Optionally, augmented templates are added to the support set (Section~\ref{sec:res-ablation}). No network weights are trained in Stage~2; fitting the classifier takes about a second.
+
+Stage~2 does not replace the detector's class. Instead, the detection score is fused with the verifier's probability for the detected class:
+\begin{equation}
+\hat{s}_i = s_i^{\,1-w}\; p\!\left(c_i \mid x_i\right)^{w}, \qquad 0 \le w \le 1,
+\label{eq:fusion}
+\end{equation}
+where $x_i$ is the crop. Boxes and classes stay as they are, so only the ranking of detections changes; detections whose class the verifier disagrees with are pushed down the ranking, which raises precision at a given recall. With $w=0$ Eq.~\eqref{eq:fusion} reproduces FUSED-Net exactly. We report $w=0.5$, chosen before the experiments, as the main setting and treat other values as an ablation, since the test set must not be used to tune $w$.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_pipeline.pdf}
+\caption{Proposed two-stage pipeline. Stage~1 (FUSED-Net) detects and classifies signs. Stage~2 crops each detection and scores it with a frozen DINOv2 encoder and a logistic-regression head fitted on the $k$ support crops. The fused score of Eq.~\eqref{eq:fusion} re-ranks the detections without changing their boxes or classes. The scene is a Turkish test image; boxes are drawn for illustration.}
+\label{fig:pipeline}
+\end{figure*}
+
+\subsection{Experimental setup and evaluation metrics}
+Detection is evaluated with COCO AP@[.5:.95] and AP50 \cite{lin2014coco}, which is the measure FUSED-Net reports. Every setting is run with three support samplings and reported as mean $\pm$ standard deviation. Our evaluation script recomputes the AP of the raw FUSED-Net output (the \textit{control} run); in all 24 runs it gave exactly the AP reported by Detectron2, which validates the script. Besides the fusion we evaluate the originally planned variant in which the detector's class is replaced by the verifier's top-1 class (\textit{FUSED-Net box + DINOv2 class}) and a top-2 variant that keeps a second hypothesis per box.
+
+Recognition on crops is measured by top-1 accuracy, macro-F1 and the mirror-confusion rate, i.e.\ the share of mirror-class crops predicted as their mirror class. Statistical significance is tested with the one-sided Wilcoxon signed-rank test \cite{wilcoxon1945} ($\alpha=0.05$) over paired shot--seed runs and over classes. Fine-tuning ran on an NVIDIA L4 (24\,GB) in Google Colab; the recognition study and the timing of Stage~2 ran on a laptop RTX~3050~Ti (4\,GB). An ImageNet ResNet-50 \cite{he2016resnet} with global average pooling is the non-self-supervised baseline encoder.
+
+\subsection{Prototype architecture}
+The prototype is a Gradio web application with three tabs. In the first, the user uploads an image (or picks an example), FUSED-Net detects the signs, the verifier re-scores them, and the result is shown with boxes, a table of detector score, verifier probability and fused score, the matching official template and the processing time; a switch compares \textit{FUSED-Net only}, \textit{fusion} and \textit{DINOv2 class}, and sliders set $w$ and the score threshold. In the second tab the user adds a new class from one to five crops or a template; the verifier is updated in seconds without retraining, which demonstrates the few-shot setting interactively. The third tab summarises the results. The prototype runs on a single consumer GPU; support features are cached on disk.
+
+%% =====================================================================
+\section{Results}
+\label{sec:results}
+
+\subsection{Reproduction of the base method}
+\label{sec:res-repro}
+Table~\ref{tab:main} and Fig.~\ref{fig:replication} compare our reproduction with the values reported for FUSED-Net. The difference is $+0.7$, $-0.7$, $+2.2$ and $+0.3$ AP points for 1, 3, 5 and 10 shots, and the standard deviation over samplings is 0.6--1.1 points. Training converges smoothly within the authors' schedule (Fig.~\ref{fig:loss}). Class-agnostic AP50, which ignores the predicted class, is 83--89\% on BDTSD and 88--95\% on the Turkish set, far above the class-aware AP50; localisation is therefore not the bottleneck, classification is.
+
+\begin{table}[t]
+\centering
+\caption{Comparison table (BDTSD, AP@[.5:.95], \%, mean $\pm$ std over three samplings). The improved method is the fusion of Eq.~\eqref{eq:fusion} with DINOv2-L and $w=0.5$.}
+\label{tab:main}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccc}
+\toprule
+Shots & Reported \cite{rahman2024fusednet} & Our reproduction & Improved method (fusion) \\
+\midrule
+1  & 26.64 & 27.29 $\pm$ 0.76 & \textbf{29.71} $\pm$ 0.56 \\
+3  & 44.22 & 43.50 $\pm$ 1.05 & \textbf{46.08} $\pm$ 0.55 \\
+5  & 45.94 & 48.13 $\pm$ 0.64 & \textbf{50.61} $\pm$ 0.41 \\
+10 & 54.44 & 54.70 $\pm$ 1.09 & \textbf{56.54} $\pm$ 0.67 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\begin{minipage}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/fig_replication.pdf}
+\caption{Reported and reproduced FUSED-Net AP on BDTSD. Error bars show the standard deviation over three support samplings.}
+\label{fig:replication}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/fig_loss.pdf}
+\caption{Training loss of FUSED-Net fine-tuning on the Turkish set (10 shots, first sampling; raw values every 20 iterations and a 7-point moving average). The learning rate decays at iteration 2,500.}
+\label{fig:loss}
+\end{minipage}
+\end{figure*}
+
+\subsection{Results of the proposed method}
+Table~\ref{tab:ap50} and Fig.~\ref{fig:kshot} report AP50 for both datasets. The fusion improves FUSED-Net at every shot count on both datasets: by 3.7, 3.7, 3.9 and 2.8 points on BDTSD and by 3.4, 5.9, 6.5 and 8.0 points on the Turkish set. The improvement is positive in all 12 Turkish shot--seed pairs (smallest $+1.5$, one-sided Wilcoxon $W=78$, $p=2.4\times10^{-4}$) and, per the paired results, in all 12 BDTSD pairs. On the Turkish set the gain also holds for AP@[.5:.95] (31.3 to 33.7 at 1 shot, 50.9 to 56.8 at 10 shots).
+
+The originally planned variant, which takes the class from DINOv2, is clearly worse than FUSED-Net at 1--3 shots (e.g.\ 25.6 versus 48.2 AP50 on the Turkish set at 1 shot) and only catches up at 10 shots. With few support crops the verifier alone is a weaker classifier than the fine-tuned detector, but its probabilities still carry complementary evidence; combining both, rather than choosing one, is what helps.
+
+\begin{table*}[t]
+\centering
+\caption{AP50 (\%, mean over three samplings; $\pm$ std for the Turkish set) of FUSED-Net, the class-replacement variant and the proposed fusion (DINOv2-L, $w=0.5$).}
+\label{tab:ap50}
+\begin{tabular}{llcccc}
+\toprule
+Dataset & Method & 1 & 3 & 5 & 10 \\
+\midrule
+\multirow{4}{*}{BDTSD}
+ & FUSED-Net & 44.5 & 61.7 & 68.9 & 77.6 \\
+ & FUSED-Net box + DINOv2 class & 27.1 & 40.8 & 51.0 & 68.0 \\
+ & FUSED-Net box + DINOv2 top-2 & 31.6 & 49.1 & 56.8 & 73.0 \\
+ & Fusion (ours) & \textbf{48.2} & \textbf{65.4} & \textbf{72.8} & \textbf{80.4} \\
+\midrule
+\multirow{4}{*}{Turkish}
+ & FUSED-Net & 48.2 $\pm$ 3.6 & 60.0 $\pm$ 2.6 & 61.5 $\pm$ 2.3 & 70.0 $\pm$ 1.4 \\
+ & FUSED-Net box + DINOv2 class & 25.6 $\pm$ 5.1 & 50.0 $\pm$ 6.7 & 58.6 $\pm$ 3.5 & 72.7 $\pm$ 3.1 \\
+ & FUSED-Net box + DINOv2 top-2 & 32.0 $\pm$ 3.5 & 57.3 $\pm$ 4.8 & 64.8 $\pm$ 1.7 & \textbf{78.1} $\pm$ 2.7 \\
+ & Fusion (ours) & \textbf{51.7} $\pm$ 1.8 & \textbf{65.9} $\pm$ 3.0 & \textbf{67.9} $\pm$ 1.9 & 78.0 $\pm$ 1.2 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/fig_kshot.pdf}
+\caption{AP50 as a function of the number of shots on (a) BDTSD and (b) the Turkish set. Shaded bands show $\pm1$ standard deviation over three samplings (Turkish set). Replacing the detector's class with DINOv2's class (squares) hurts at low shots, whereas fusing the scores (diamonds) helps at every shot count.}
+\label{fig:kshot}
+\end{figure*}
+
+Fig.~\ref{fig:perclass} breaks the Turkish 10-shot result down by class. The largest gains are on the mirror-image and arrow classes: \textit{straight or left} ($+23.7$ AP), \textit{no left turn} ($+18.1$), \textit{no right turn} ($+15.5$) and \textit{turn left} ($+9.2$). Three classes lose 2--4 points (\textit{no parking}, \textit{speed limit 30}, \textit{no entry}). Over the 13 classes the gain is significant (Wilcoxon $W=14$, $p=0.027$, two-sided).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.88\linewidth]{figures/fig_perclass.pdf}
+\caption{Per-class AP on the Turkish test set (10 shots, first sampling), sorted by the gain of the fusion over FUSED-Net (printed at the right). Mirror-image arrow classes gain most.}
+\label{fig:perclass}
+\end{figure}
+
+\subsection{Ablation study}
+\label{sec:res-ablation}
+\textit{Fusion weight and encoder size.} Table~\ref{tab:wsweep} varies $w$ and the DINOv2 size. Every setting improves on FUSED-Net ($w=0$). Higher weights favour more shots: at 1 shot $w=0.5$ is best, at 3--10 shots $w=0.75$. DINOv2-L is better than DINOv2-B by 1.2--1.6 AP50 at $w=0.5$. Because $w$ was swept on the test set, the best values in the table are optimistic; the fixed $w=0.5$ is the fair main result.
+
+\begin{table}[t]
+\centering
+\caption{Ablation of the fusion weight $w$ and the DINOv2 encoder on the Turkish set (AP50, \%, mean over three samplings). $w=0$ is FUSED-Net.}
+\label{tab:wsweep}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{llcccc}
+\toprule
+Encoder & $w$ & 1 & 3 & 5 & 10 \\
+\midrule
+-- & 0 (FUSED-Net) & 48.2 & 60.0 & 61.5 & 70.0 \\
+DINOv2-B & 0.25 & 50.0 & 63.8 & 65.6 & 75.2 \\
+DINOv2-B & 0.50 & 50.2 & 64.6 & 66.8 & 76.4 \\
+DINOv2-B & 0.75 & 48.8 & 64.6 & 67.6 & 77.3 \\
+DINOv2-L & 0.50 & \textbf{51.7} & 65.9 & 67.9 & 78.0 \\
+DINOv2-L & 0.75 & 51.3 & \textbf{66.9} & \textbf{69.5} & \textbf{79.6} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\textit{Components of the verifier.} The verifier was ablated on the 2,330 Turkish test crops with ground-truth boxes, so that recognition is measured without detection errors (Fig.~\ref{fig:ablation}, Table~\ref{tab:crops}). Starting from the full configuration (DINOv2-B, $8\times8$ patch grid, logistic regression, augmented templates plus real crops), we change one component at a time:
+\begin{itemize}
+\item \textit{Templates.} Without templates (real crops only), top-1 accuracy drops from 74.8\% to 42.5\% at 1 shot and from 92.1\% to 85.2\% at 10 shots. With templates alone (0 shots) the verifier reaches 70.2\% on all 13 classes and 81.6\% (DINOv2-L: 87.0\%) on the 11 classes that have a template. Averaged over classes, templates add 28.3 points at 1 shot; the per-class difference is significant at 5 and 10 shots (Wilcoxon $p=0.027$ and $p=0.040$) but not at 1 and 3 shots ($p=0.07$ and $p=0.13$), where the two classes without a template fail (Fig.~\ref{fig:confusion}).
+\item \textit{Template augmentation.} Using the raw templates instead of augmented renderings costs 9--19 points at 0--3 shots.
+\item \textit{Features.} The CLS token is 21--26 points worse than the patch grid at every shot count; the grid keeps the arrow direction.
+\item \textit{Horizontal flip.} Flip augmentation reduces accuracy by 12--15 points and raises mirror confusion from 4--17\% to 35--46\%.
+\item \textit{Encoder.} ImageNet ResNet-50 features are 18--22 points worse than DINOv2-B (Wilcoxon $p=0.002$ at 1 shot); a prototype (nearest class mean) classifier is 11--25 points worse than logistic regression.
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.88\linewidth]{figures/fig_ablation.pdf}
+\caption{Ablation of the verifier on Turkish test crops (top-1 accuracy, mean over three samplings). Each line changes one component of the full configuration.}
+\label{fig:ablation}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.60\textwidth]{figures/fig_confusion.pdf}
+\caption{Confusion matrix of the full verifier at 1 shot (three samplings pooled, row-normalised, values $\ge3\%$ printed). The two classes without a template are absorbed by their nearest templated class.}
+\label{fig:confusion}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{Recognition on Turkish test crops: top-1 accuracy (\%) for 0--10 real shots per class, mean over three samplings.}
+\label{tab:crops}
+\begin{tabular}{lccccc}
+\toprule
+Configuration & 0 & 1 & 3 & 5 & 10 \\
+\midrule
+Full (DINOv2-B, grid, logistic, templates + real) & \textbf{70.2} & 74.8 & \textbf{82.6} & \textbf{88.0} & 92.1 \\
+\quad real crops only & -- & 42.5 & 63.1 & 70.3 & 85.2 \\
+\quad raw (non-augmented) templates & 60.2 & 55.8 & 73.5 & 78.8 & 88.5 \\
+\quad CLS token & 49.1 & 53.6 & 58.4 & 62.1 & 70.3 \\
+\quad prototype classifier & 58.9 & 63.4 & 61.3 & 62.7 & 70.5 \\
+\quad with horizontal flip & 57.9 & 59.7 & 67.9 & 72.6 & 78.2 \\
+\quad DINOv2-S & 63.7 & 71.4 & 79.9 & 86.1 & 91.8 \\
+\quad DINOv2-L & \textbf{74.8} & \textbf{77.1} & 82.0 & 86.0 & \textbf{92.6} \\
+\quad ImageNet ResNet-50 & 49.3 & 53.2 & 64.3 & 67.0 & 72.3 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Fig.~\ref{fig:confusion} shows where the verifier fails at 1 shot. The two classes without a template are almost entirely absorbed by a visually similar templated class (\textit{bus stop} by \textit{parking}, \textit{speed limit 20} by \textit{speed limit 30}), because a single real crop is outweighed by 20 renderings of the neighbouring template. The remaining confusions are between arrow signs.
+
+\subsection{Speed and resource usage}
+Fig.~\ref{fig:speed} plots recognition accuracy at 5 shots against the Stage~2 latency per crop on the laptop GPU. DINOv2-S needs 2.5\,ms per crop, DINOv2-B 5.6\,ms and DINOv2-L 14.6\,ms; DINOv2-B is the most accurate at 5 shots and DINOv2-S loses only 1.9 points. ResNet-50 is as fast as DINOv2-S but 19 points less accurate. FUSED-Net fine-tuning took 1.28\,s per iteration on the L4 with a peak memory of 3.9\,GB, i.e.\ 32--64 minutes per run; the full set of 24 fine-tuning runs took about 24 GPU-hours. We measured the end-to-end latency of the prototype on the demo laptop (RTX~4050 Laptop GPU, 6\,GB; Ubuntu 22.04) with the 10-shot FUSED-Net on six Turkish test images (median of five runs after two warm-up runs). Stage~1 takes 161\,ms per image. With 4.8 candidate detections per image on average, Stage~2 adds 33\,ms with DINOv2-B and 97\,ms with DINOv2-L, i.e.\ \textbf{194\,ms} and \textbf{259\,ms} per image in total, with a peak GPU memory of 1.1 and 2.1\,GB. The per-crop cost of Stage~2 is higher here than in Fig.~\ref{fig:speed} because the crops of one image are encoded together in a small batch rather than in batches of 64. With DINOv2-B the prototype therefore meets the 200\,ms per image target of our project plan; DINOv2-L, the most accurate setting, exceeds it by about 30\%. Adding a new class from one template took 12--21\,s.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.86\linewidth]{figures/fig_speed.pdf}
+\caption{Speed--accuracy trade-off of the Stage~2 encoder: top-1 accuracy on Turkish test crops at 5 shots against latency per crop (RTX~3050~Ti, 4\,GB, mixed precision, batch 64).}
+\label{fig:speed}
+\end{figure}
+
+%% =====================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Interpretation of the findings}
+The reproduction confirms the published FUSED-Net results and, together with the class-agnostic AP, locates its remaining error in classification. The obvious remedy, letting a strong frozen encoder decide the class, failed: with one to three examples per class a linear head on DINOv2 features is a worse classifier than the fine-tuned detector head. The two classifiers make different errors, however. The detector head sees the whole context of the box at detection resolution, while the verifier sees an enlarged crop with an explicit spatial grid. Multiplying the two scores keeps the detector's decision and lowers the rank of detections the verifier finds implausible. This is why the gain is largest on mirror-image classes, where a grid-based feature directly encodes the arrow direction that the detector confuses, and why it grows with $k$, as the verifier's head becomes more reliable.
+
+On the Turkish set the improvement is larger at 3--10 shots (5.9--8.0 AP50) than at 1 shot (3.4); on BDTSD it is largest at 1--5 shots. Our proposal set a target of $+5$ AP50 at 1 and 3 shots (H1). With the fixed $w=0.5$ this target is met on the Turkish set at 3 shots but not at 1 shot, and on BDTSD it is not met; with $w$ tuned on the test set it is met on BDTSD at 1 shot. We therefore regard H1 as partially supported.
+
+The recognition study shows that official templates are a cheap and effective form of supervision for Turkish signs: they allow zero-shot recognition and are worth the equivalent of several real examples per class at low shots. Augmentation is essential, and horizontal flipping must not be used for direction-dependent signs.
+
+\subsection{Comparison with the literature}
+Our reproduced AP is within the range reported by FUSED-Net \cite{rahman2024fusednet}, which supports the reliability of the published numbers. Han and Lim \cite{han2024fm} and Garg and Aich \cite{garg2025mapillary} found frozen DINOv2 features strong for few-shot detection and fine-grained sign recognition; our results agree for recognition with templates, but show that at very low shots these features are better used to verify than to replace a fine-tuned detector. Unlike open-vocabulary approaches \cite{liu2023gdino,tran2025gdino}, which rely on text and performed poorly on BDTSD in our preliminary runs (class-agnostic AP50 39\%), the verifier uses visual exemplars and official drawings, which are unambiguous for signs. Compared with fully supervised Turkish sign detectors \cite{gezgin2024mms,koylu2026turkish}, our setting uses at most ten labelled boxes per class.
+
+\subsection{Limitations}
+First, $w$ and the encoder were compared on the test sets; we report the pre-chosen $w=0.5$ as the main result, but the best values in Table~\ref{tab:wsweep} are optimistic. Second, the Turkish dataset is moderate in size and was not collected by us: it is a public Roboflow dataset whose images come from several cameras and, in part, probably from the web, so its recording conditions are not documented. Perceptual-hash grouping cannot catch all near-duplicates (e.g.\ frames of the same sign from different distances), so some leakage between support pool and test set may remain. We used this public set instead of the team-collected data and session-based split proposed in our project plan because of time and labelling constraints. Third, two classes have no official template, and the verifier then favours their templated neighbours at very low shots. Fourth, the fused score only re-ranks detections: signs missed by Stage~1 cannot be recovered, and a correct verifier cannot fix a wrong detector class. Finally, the main comparison uses three samplings per setting, and per-class results were analysed for one sampling only.
+
+\subsection{Future work}
+A natural extension is to let the verifier propose an alternative class when it strongly disagrees with the detector, and to select $w$ on a held-out part of the support pool. Templates could also be used to fine-tune the detector itself, so that zero-shot detection of new sign types becomes possible. Unlabelled Turkish driving footage could further be pseudo-labelled by the pipeline and used to train a lighter student detector in a teacher--student scheme \cite{liu2021unbiased}. Finally, a larger Turkish test set collected in separate recording sessions would allow a cleaner domain-shift evaluation and a deployment study on an embedded device.
+
+%% =====================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+We reproduced the few-shot traffic sign detector FUSED-Net on BDTSD and confirmed its published accuracy. Its remaining errors are mainly classification errors. A training-free second stage, in which a frozen DINOv2 encoder with a linear head fitted on the same few examples re-scores each detection, improved AP50 in all 24 paired runs on BDTSD and on a new near-duplicate-aware Turkish split, by up to 8 points and most on mirror-image signs. Replacing the detector's class with the verifier's class did not help at low shots. Augmented official templates gave 70\% zero-shot recognition accuracy on Turkish signs and are a cheap supplement to few real examples. The code, the splits and a working Gradio prototype are publicly available.
+
+%% =====================================================================
+\section*{Declarations}
+
+\textit{CRediT authorship contribution statement.}
+\textbf{Malik \.{I}leri:} Investigation, Software, Formal analysis, Visualization, Writing -- original draft, Project administration.
+\textbf{Sevginur Ankay:} Methodology, Investigation, Validation.
+\textbf{Enes Talha \c{S}uekinci:} Data curation, Resources.
+\textbf{Hatice K\"{u}bra Taplamac\i:} Validation, Writing -- review \& editing.
+
+\textit{Declaration of generative AI use.}
+During the preparation of this work the authors used Anthropic Claude to search for candidate references, to write and debug experiment scripts, to draw the figures and to edit the language of the manuscript. All reported numbers were produced by the authors' code; every reference and DOI was checked against Crossref or arXiv. The authors reviewed and edited the content and take full responsibility for it.
+
+\textit{Data and code availability.}
+Code, data-split files, result tables and the Gradio prototype are available at \url{https://github.com/blackboard43/Kekstra-proje} (directory \texttt{faz2}). BDTSD and the FUSED-Net code are available from their authors \cite{rahman2024fusednet}. The Turkish dataset \cite{evlek2021trafik} is distributed under CC BY 4.0; the official sign templates are from Wikimedia Commons (CC BY-SA 4.0).
+
+\textit{Declaration of competing interest.} The authors declare no competing interests.
+
+\FloatBarrier
+\bibliographystyle{elsarticle-num}
+\bibliography{refs}
+
+\end{document}
