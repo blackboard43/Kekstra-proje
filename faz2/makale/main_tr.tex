@@ -1,4 +1,4 @@
-\documentclass[preprint,5p]{elsarticle}
+\documentclass[preprint,12pt]{elsarticle}
 
 \usepackage{iftex}
 \ifPDFTeX
@@ -20,7 +20,6 @@
 \usepackage{xurl}
 \usepackage[hidelinks]{hyperref}
 \usepackage{placeins}
-\usepackage{flushend}
 \emergencystretch=1.5em
 
 % Teslimden once doldurulacak yerler kirmizi gorunur; bos kalmamali.
@@ -194,6 +193,7 @@ Sınıfı DINOv2'den alan ve başlangıçta planlanan varyant, 1--3 örnekte FUS
 \centering
 \caption{FUSED-Net, sınıf değiştirme varyantı ve önerilen füzyonun (DINOv2-L, $w=0,5$) AP50 değerleri (\%, üç örneklemin ortalaması; Türk seti için $\pm$ standart sapma).}
 \label{tab:ap50}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{llcccc}
 \toprule
 Veri seti & Yöntem & 1 & 3 & 5 & 10 \\
@@ -210,7 +210,8 @@ Veri seti & Yöntem & 1 & 3 & 5 & 10 \\
  & FUSED-Net kutusu + DINOv2 ilk-2 & 32,0 $\pm$ 3,5 & 57,3 $\pm$ 4,8 & 64,8 $\pm$ 1,7 & \textbf{78,1} $\pm$ 2,7 \\
  & Füzyon (önerilen) & \textbf{51,7} $\pm$ 1,8 & \textbf{65,9} $\pm$ 3,0 & \textbf{67,9} $\pm$ 1,9 & 78,0 $\pm$ 1,2 \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table*}
 
 \begin{figure*}[t]
@@ -279,6 +280,7 @@ DINOv2-L & 0,75 & 51,3 & \textbf{66,9} & \textbf{69,5} & \textbf{79,6} \\
 \centering
 \caption{Türk test kırpıntılarında tanıma: sınıf başına 0--10 gerçek örnek için top-1 doğruluk (\%), üç örneklemin ortalaması.}
 \label{tab:crops}
+\resizebox{\textwidth}{!}{%
 \begin{tabular}{lccccc}
 \toprule
 Yapılandırma & 0 & 1 & 3 & 5 & 10 \\
@@ -293,7 +295,8 @@ Tam (DINOv2-B, ızgara, lojistik, şablon + gerçek) & \textbf{70,2} & 74,8 & \t
 \quad DINOv2-L & \textbf{74,8} & \textbf{77,1} & 82,0 & 86,0 & \textbf{92,6} \\
 \quad ImageNet ResNet-50 & 49,3 & 53,2 & 64,3 & 67,0 & 72,3 \\
 \bottomrule
-\end{tabular}
+\end{tabular}%
+}
 \end{table*}
 
 Şekil~\ref{fig:confusion} doğrulayıcının 1 örnekte nerede başarısız olduğunu göstermektedir. Şablonu olmayan iki sınıf neredeyse tamamen görsel olarak benzer şablonlu bir sınıf tarafından yutulmaktadır (\textit{durak}, \textit{park yeri} olarak; \textit{azami hız 20}, \textit{azami hız 30} olarak); çünkü tek bir gerçek kırpıntı, komşu şablonun 20 çoğaltılmış görüntüsü karşısında ağırlığını kaybetmektedir. Kalan karışmalar ok tabelaları arasındadır.
