@@ -315,7 +315,7 @@ def main():
     ornekler = [[os.path.join(od, f)] for f in sorted(os.listdir(od))] if os.path.isdir(od) else []
     rp = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sonuclar.md')
     results_md = open(rp, encoding='utf-8').read() if os.path.exists(rp) else ''
-    build_ui(pipe, ornekler, results_md).launch(share=a.share, server_name='0.0.0.0', server_port=a.port)
+    build_ui(pipe, ornekler, results_md).launch(share=a.share, server_name='127.0.0.1', server_port=a.port)
 
 
 if __name__ == '__main__':
